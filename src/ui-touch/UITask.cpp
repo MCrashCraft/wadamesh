@@ -65063,6 +65063,12 @@ static void luaStoreScanInstalledFs(bool force) {
     bool is_dir = false;
     String path = dir.getNextFileName(&is_dir);
     if (!path.length()) break;
+    // MCrashCraft fork: yield once per entry. This scan runs on the core-0
+    // tile_fetch worker at boot; with ~50 apps on the card, back-to-back SD
+    // opens (each an f_stat dir_find over SPI) never let IDLE0 run, and the
+    // task watchdog fired ("CPU0=tile_fetch", decoded beta_112 coredump:
+    // luaStoreScanInstalledFs -> fs::FS::open -> sdReadSector).
+    vTaskDelay(1);
     if (is_dir) continue;
     const char* nm = path.c_str();
     const char* leaf = strrchr(nm, '/');
