@@ -1,0 +1,60 @@
+name: build-tdeck
+
+# MCrashCraft fork: builds the T-Deck firmware on every push / PR / manual run
+# and uploads the bins as an artifact. Never publishes or deploys anything.
+
+on:
+  push:
+    branches: [main, 'mc/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-tdeck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ENV: LilyGo_TDeck_companion_radio_touch
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/libdeps
+          key: pio-tdeck-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build T-Deck (merged bin)
+        run: |
+          unset WIFI_SSID WIFI_PWD
+          SHA=$(git rev-parse --short HEAD)
+          export PLATFORMIO_BUILD_FLAGS="-DFIRMWARE_VERSION='\"wadamesh-mc ${SHA}\"'"
+          pio run -t mergebin -e "$ENV"
+
+      - name: Collect bins
+        run: |
+          mkdir -p dist
+          find .pio/build/$ENV -maxdepth 1 -name '*.bin' -exec cp {} dist/ \;
+          ls -l dist
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wadamesh-mc-tdeck-${{ github.sha }}
+          path: dist/
+          retention-days: 30

@@ -1,0 +1,38 @@
+name: sync-upstream
+
+# MCrashCraft fork: once a day, pull ALLFATHER-BV/wadamesh into a branch and
+# open a PR if there's anything new. Never force-pushes main.
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/ALLFATHER-BV/wadamesh.git
+          git fetch upstream main
+          echo "BEHIND=$(git rev-list --count HEAD..upstream/main)" >> "$GITHUB_ENV"
+
+      - name: Push sync branch and open PR
+        if: env.BEHIND != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push -f origin upstream/main:refs/heads/upstream-sync
+          gh pr list --head upstream-sync --state open --json number --jq 'length' | grep -q '^0$' && \
+            gh pr create --base main --head upstream-sync \
+              --title "Sync upstream wadamesh ($BEHIND new commits)" \
+              --body "Automatic sync from ALLFATHER-BV/wadamesh. Check the build passes before merging." || true
